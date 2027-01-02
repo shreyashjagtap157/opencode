@@ -336,7 +336,7 @@ export const layer = Layer.effect(
 
       // Capture start time and original token estimate for metrics
       const startTime = yield* Clock.currentTimeMillis
-      const estimate = trigger.estimate ?? estimatePrompt(context)
+      const estimate = trigger.reason === "manual" ? estimatePrompt(context) : (trigger.estimate ?? estimatePrompt(context))
       const originalEstimate = sumEstimate(estimate)
 
       const swapped = held ? yield* usePrecomputed(selected, held, budget, native) : undefined
@@ -350,7 +350,7 @@ export const layer = Layer.effect(
         Effect.matchEffect({
           // A window replays only on the model it is stamped with. One a hook supplied for a summary was not written by
           // the compaction agent's model, so it belongs to the session's model.
-          onSuccess: (result) =>
+          onSuccess: (result): Effect.Effect<Outcome> =>
             Effect.gen(function* () {
               // Calculate duration and tokens saved
               const endTime = yield* Clock.currentTimeMillis
@@ -361,7 +361,7 @@ export const layer = Layer.effect(
               const tokensSaved = Math.max(0, originalEstimate - newEstimate)
               return publish(result.native === undefined ? selected : trigger, result, duration, tokensSaved)
             }),
-          onFailure: (failure) => publish(selected, failure),
+          onFailure: (failure): Effect.Effect<Outcome> => publish(selected, failure),
         }),
       )
     })
