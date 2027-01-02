@@ -91,6 +91,7 @@ const layer = Layer.effect(
         "plugin.id": plugin.id,
         cause: exit.cause,
       })
+      yield* bus.publish(Event.LoadFailed, { pluginID: plugin.id, error: Cause.pretty(exit.cause) })
       return { error: Cause.pretty(exit.cause) } as const
     })
 

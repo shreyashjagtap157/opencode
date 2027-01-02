@@ -108,7 +108,7 @@ Release notes for OpenCode V2, newest first.
 
 #### Improvements
 
-- Offer `Persistent` on Responses API models declaring `disabled` effort, with per-API effort lists and no subagent inheritance. ([#74258](https://github.com/anomalyco/opencode/pull/74258))
+- Offer `Persistent` on Responses API models declaring `disabled` effort, with per-API effort lists and no subagent inheritance.
 - Support Azure OpenAI and Google Vertex AI in `decision()` and `decisions` using existing auth. ([#74378](https://github.com/anomalyco/opencode/pull/74378))
 - Graduate OpenID Connect sign-in status in `/connect` and Desktop out of `experimental.identity_status`. ([#74415](https://github.com/anomalyco/opencode/pull/74415))
 - Enrich built-in LiteLLM models from `models.dev` (keeping overrides), and add opt-in separate sign-ins and catalogs for named gateways (`experimental.litellm_gateways`). Thanks [@alilxxey](https://github.com/alilxxey). ([#71623](https://github.com/anomalyco/opencode/pull/71623), [#74424](https://github.com/anomalyco/opencode/pull/74424))
@@ -147,9 +147,9 @@ Release notes for OpenCode V2, newest first.
 
 #### Improvements
 
-- Export sessions via `Export → JSON`, `Export → Markdown`, or `Export session as Markdown` on Desktop and OpenCode Web (`/export` stays JSON). ([#74448](https://github.com/anomalyco/opencode/pull/74448))
-- Preview local `.html` and `.htm` files inline in `Files`—live CSS, JS, assets, and links on Desktop, static preview on OpenCode Web—keeping `Open in browser`. ([#72714](https://github.com/anomalyco/opencode/pull/72714))
-- Add `Settings → Appearance → Screen reader` (`Auto` default, `On`, `Off`), thinking and stopping cues, and native browse mode. ([#74793](https://github.com/anomalyco/opencode/pull/74793), [#74804](https://github.com/anomalyco/opencode/pull/74804))
+- Export sessions via `Export → JSON`, `Export → Markdown`, or `Export session as Markdown` on Desktop and OpenCode Web (`/export` stays JSON).
+- Preview local `.html` and `.htm` files inline in `Files`—live CSS, JS, assets, and links on Desktop, static preview on OpenCode Web—keeping `Open in browser`.
+- Add `Settings → Appearance → Screen reader` (`Auto` default, `On`, `Off`), thinking and stopping cues, and native browse mode.
 - Show clearer permission prompts: MCP argument summaries, artifact title, destination, and visibility, and automation scopes above an expandable `Script` section. ([#73635](https://github.com/anomalyco/opencode/pull/73635), [#74251](https://github.com/anomalyco/opencode/pull/74251))
 - Show a model details card (`Provider`, `Context`, capabilities) on hover or arrow-key highlight, display serving providers in the composer, `Favorites`, and `Recent`, widen the preset menu, and search name and version in any order (removing the `Fast and Flex` notice). ([#73848](https://github.com/anomalyco/opencode/pull/73848), [#73888](https://github.com/anomalyco/opencode/pull/73888), [#73900](https://github.com/anomalyco/opencode/pull/73900))
 - Add opt-in `Settings → Experimental → Unified search` (`All`, `Sessions`, `Commands`, `All projects`, `Archived`), and rank title matches first in session search by default. ([#73672](https://github.com/anomalyco/opencode/pull/73672), [#74357](https://github.com/anomalyco/opencode/pull/74357))

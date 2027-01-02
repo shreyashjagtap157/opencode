@@ -174,6 +174,9 @@ const PRECOMPUTED_TAIL_SHARE = 0.4
 /** Failed background summaries after which no new one starts until the next compaction. */
 const PRECOMPUTE_MAX_FAILURES = 2
 
+/** Sum the measured and estimated tokens from an Estimate. */
+const sumEstimate = (estimate: Estimate) => estimate.measured + estimate.estimated
+
 const SUMMARY_TEMPLATE = `You MUST use this format for your response (you may omit sections that aren't applicable). Do not include the <template> tags in your response.
 <template>
 ## Objective
@@ -322,7 +325,7 @@ export const layer = Layer.effect(
       // The provider just rejected this context, so the estimate ran low; the first attempt already aims below it.
       const budget =
         trigger.reason === "overflow"
-          ? Math.min(model.cap, Math.floor(total(trigger.estimate ?? estimatePrompt(context)) * SHRINK_STEPS[0]))
+          ? Math.min(model.cap, Math.floor(sumEstimate(trigger.estimate ?? estimatePrompt(context)) * SHRINK_STEPS[0]))
           : model.cap
 
       const selected = model.context === context ? trigger : { ...trigger, context: model.context }
@@ -330,17 +333,33 @@ export const layer = Layer.effect(
       // opens here, before any wait, so a background summary still being written shows as a running compaction.
       if (trigger.reason !== "manual")
         yield* bus.publish(SessionEvent.Compaction.Started, { sessionID: context.session.id, reason: "auto" })
+
+      // Capture start time and original token estimate for metrics
+      const startTime = yield* Clock.currentTimeMillis
+      const estimate = trigger.estimate ?? estimatePrompt(context)
+      const originalEstimate = sumEstimate(estimate)
+
       const swapped = held ? yield* usePrecomputed(selected, held, budget, native) : undefined
       const compaction = swapped
         ? Effect.succeed(swapped)
         : native
           ? compactNatively(selected, budget, settings.keep)
           : summarize(selected, budget, settings.keep)
+
       return yield* compaction.pipe(
         Effect.matchEffect({
           // A window replays only on the model it is stamped with. One a hook supplied for a summary was not written by
           // the compaction agent's model, so it belongs to the session's model.
-          onSuccess: (result) => publish(result.native === undefined ? selected : trigger, result),
+          onSuccess: (result) => {
+            // Calculate duration and tokens saved
+            const endTime = yield* Clock.currentTimeMillis
+            const duration = endTime - startTime
+            // Estimate tokens after compaction by checking the new context
+            const newContext = result.native === undefined ? selected : trigger
+            const newEstimate = sumEstimate(estimatePrompt(newContext.context))
+            const tokensSaved = Math.max(0, originalEstimate - newEstimate)
+            return publish(result.native === undefined ? selected : trigger, result, duration, tokensSaved)
+          },
           onFailure: (failure) => publish(selected, failure),
         }),
       )
@@ -370,7 +389,7 @@ export const layer = Layer.effect(
       const estimate = given ?? estimatePrompt(context)
       const first = context.messages.find((message) => hasMeasuredPrompt(message, context.model.ref))
       const cycleStart = first?.type === "assistant" && first.tokens ? promptTokens(first.tokens) : 0
-      if (total(estimate) < ceiling - Math.min(PRECOMPUTE_LEAD, (ceiling - cycleStart) / 2)) return
+      if (sumEstimate(estimate) < ceiling - Math.min(PRECOMPUTE_LEAD, (ceiling - cycleStart) / 2)) return
       yield* startSummary(context)
     })
 
@@ -495,7 +514,7 @@ export const layer = Layer.effect(
       // An encrypted native window estimates as nothing, so wait for a response to measure it.
       const measured = messages.findLastIndex((message) => hasMeasuredPrompt(message, context.model.ref))
       if (measured < messages.findLastIndex(SessionHistory.isNativeCompaction)) return false
-      return total(estimate ?? estimatePrompt(context)) >= ceiling
+      return sumEstimate(estimate ?? estimatePrompt(context)) >= ceiling
     }
 
     /**
@@ -695,7 +714,7 @@ export const layer = Layer.effect(
         const measured = rejections === 0 ? shrink.measured : undefined
         const unchanged = asText
           ? undefined
-          : (measured ? total(measured) : estimateRequest(prepared.request)) <= fit
+          : (measured ? sumEstimate(measured) : estimateRequest(prepared.request)) <= fit
             ? prepared.request
             : estimateRequest(shrink.history) <= target
               ? shrink.history
@@ -737,7 +756,7 @@ export const layer = Layer.effect(
         if (tooLarge || cause.reason._tag === "ContextOverflow") {
           const step = SHRINK_STEPS[rejections]
           if (step === undefined) return yield* Effect.fail<Failure>({ error })
-          rejected ??= size ? total(size) : estimateRequest(request)
+          rejected ??= size ? sumEstimate(size) : estimateRequest(request)
           // The characters can still say a rejected request fits, so the conversation or the history before the tail
           // only goes out again as text.
           if (size || request === shrink.history) asText = true
@@ -966,6 +985,8 @@ export const layer = Layer.effect(
     const publish = Effect.fnUntraced(function* (
       trigger: Trigger,
       outcome: Result | Failure,
+      duration?: number,
+      tokensSaved?: number,
     ): Effect.fn.Return<Outcome> {
       const context = trigger.context
       const sessionID = context.session.id
@@ -1000,6 +1021,8 @@ export const layer = Layer.effect(
           credentialID: context.model.credentialID,
           native: outcome.native,
           text: outcome.text,
+          duration,
+          tokensSaved,
           ...usage,
         },
         { metadata },
@@ -1234,9 +1257,7 @@ const taskInputMessages = (
   )
 }
 
-const total = (estimate: Estimate) => estimate.measured + estimate.estimated
-
-export const estimateContext = (context: SessionContext.Loaded) => total(estimatePrompt(context))
+export const estimateContext = (context: SessionContext.Loaded) => sumEstimate(estimatePrompt(context))
 
 /** The size of the prompt `context` sends. */
 export const estimatePrompt = (context: SessionContext.Loaded): Estimate => {
@@ -1341,7 +1362,7 @@ const fitOutput = (request: TextRequest, limit: SessionContext.Loaded["model"]["
     current,
     Math.max(
       SessionModelRequest.outputLimit(limit, input),
-      Math.min(SUMMARY_OUTPUT_FLOOR, SessionModelRequest.outputLimit(limit, { measured: total(input), estimated: 0 })),
+      Math.min(SUMMARY_OUTPUT_FLOOR, SessionModelRequest.outputLimit(limit, { measured: sumEstimate(input), estimated: 0 })),
     ),
   )
   if (maxTokens === current) return request

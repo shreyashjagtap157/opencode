@@ -343,6 +343,8 @@ export interface Connection {
   readonly onToolsChanged: (callback: () => void) => void
   readonly onPromptsChanged: (callback: () => void) => void
   readonly onResourcesChanged: (callback: () => void) => void
+  /** Sends a ping to the server to check connectivity. */
+  readonly ping: () => Effect.Effect<void, Error>
 }
 
 /** Experimental: MCP Events is a beta extension; may change without compatibility guarantees. */
@@ -1207,6 +1209,7 @@ export const connect = Effect.fnUntraced(function* (options: ConnectOptions) {
       onToolsChanged: (callback) => onChanged("tools", callback),
       onPromptsChanged: (callback) => onChanged("prompts", callback),
       onResourcesChanged: (callback) => onChanged("resources", callback),
+      ping: () => Effect.tryPromise({ try: () => client.ping(), catch: (error) => error }),
     }
     // On a modern connection list changes arrive on the `subscriptions/listen` stream the SDK opened during connect,
     // which it never reopens. Held for the connection's life like the event list listen below: a listen the server

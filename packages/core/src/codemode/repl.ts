@@ -2,13 +2,14 @@ export * as CodeModeRepl from "./repl.js"
 
 import { createHash } from "node:crypto"
 import { CodeMode, type Extension } from "@opencode/codemode"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { and, eq, inArray, isNull, notExists, sql } from "drizzle-orm"
 import { Clock, Context, Deferred, Duration, Effect, Exit, Fiber, Layer, Queue, Schedule, Semaphore } from "effect"
 import { DatabaseBatch } from "../database/batch.js"
 import { Database } from "../database/database.js"
 import { EnvironmentHost } from "../environment/host.js"
 import { JobTable } from "../job/sql.js"
+import { Config, latest } from "../config.js"
 import type { Location } from "../location.js"
 import { LocationServiceMap } from "../location-service-map.js"
 import type { SessionMessage } from "../session/message.js"
@@ -130,6 +131,7 @@ interface WarmEntry {
     readonly hash: string
     readonly programs: Map<string, CodeMode.Program<never, CodeMode.SnapshotError>>
   }
+  bindingCount: number
 }
 
 interface SessionLock {
@@ -542,6 +544,7 @@ const flushPendingBlobs = Effect.fnUntraced(function* (
 /** Builds an isolated, scoped Code Mode REPL cache with a Clock-driven idle eviction fiber. */
 export const make = Effect.gen(function* () {
   const clock = yield* Clock.Clock
+  const config = yield* Config.Service
   const warm = new Map<SessionSchema.ID, WarmEntry>()
   const locks = new Map<SessionSchema.ID, SessionLock>()
   // Run IDs marked background before entering managedProgram; only exposed by backgroundRuns for real REPL runs.
@@ -552,6 +555,12 @@ export const make = Effect.gen(function* () {
   const notifySweep = () => {
     Queue.offerUnsafe(wake, undefined)
   }
+
+  const maxCachedBindings = yield* Effect.gen(function* () {
+    const entries = yield* config.entries()
+    const experimental = latest(entries, "experimental")
+    return experimental?.max_cached_bindings ?? 1000
+  })
 
   const makeWarmEntry = (init: {
     readonly session: CodeMode.Session<never>
@@ -589,6 +598,7 @@ export const make = Effect.gen(function* () {
     maxVisibleSeq: init.maxVisibleSeq ?? 0,
     committing: 0,
     suspendState: { _tag: "Live" },
+    bindingCount: 0,
   })
 
   const lockFor = (sessionID: SessionSchema.ID): SessionLock => {
@@ -663,12 +673,18 @@ export const make = Effect.gen(function* () {
     const now = nowMs()
     evictExpired(now, keep)
     let totalBytes = 0
-    for (const entry of warm.values()) totalBytes += entry.bytes
+    let totalBindings = 0
+    for (const entry of warm.values()) {
+      totalBytes += entry.bytes
+      totalBindings += entry.bindingCount
+    }
+    const maxBindings = maxCachedBindings
     evictWarmWhere((id, entry) => {
-      if (warm.size <= MAX_WARM_SESSIONS && totalBytes <= MAX_WARM_BYTES) return false
+      if (warm.size <= MAX_WARM_SESSIONS && totalBytes <= MAX_WARM_BYTES && totalBindings <= maxBindings) return false
       if (id === keep) return false
       // Completed idle entries were already checkpointed; cancelled cells may stay uncheckpointed within the cap.
       totalBytes -= entry.bytes
+      totalBindings -= entry.bindingCount
       return true
     })
     notifySweep()
@@ -795,6 +811,9 @@ export const make = Effect.gen(function* () {
     }
     const captured = yield* Effect.gen(function* () {
       const snapshot = yield* entry.session.save()
+      // Update binding count (excluding untouched globalThis)
+      const bindings = entry.session.bindings()
+      entry.bindingCount = bindings.filter((b) => !(b.name === "globalThis" && b.lastUsedCell === 0)).length
       return { snapshot, raw: CodeMode.toBytes(snapshot) }
     }).pipe(Effect.exit)
     if (!isCurrent()) return
@@ -1658,7 +1677,7 @@ export const make = Effect.gen(function* () {
 
 export const layer = Layer.effect(Service, make)
 
-export const node = makeGlobalNode({ service: Service, layer, deps: [] })
+export const node = makeLocationNode({ service: Service, layer, deps: [Config.node] })
 
 /** Boots one persisted-REPL sweep and repeats it hourly, once per process. */
 export const sweepNode = makeGlobalNode({

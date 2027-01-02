@@ -148,6 +148,7 @@ function DialogConnectedModels(props: {
             description: newDesigns() ? undefined : favorite ? "(Favorite)" : undefined,
             category: connected() ? (freeGroup(model) ? "Free" : (provider?.name ?? model.providerID)) : undefined,
             footer: trailing(model, favorite),
+            detail: () => <ModelDetail model={model} />,
             // Search results name the provider inline. The trailing slot keeps the favorite marker instead of
             // falling back to the provider name.
             searchDescription: newDesigns() ? (provider?.name ?? model.providerID) : undefined,

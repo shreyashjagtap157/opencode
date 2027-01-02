@@ -99,6 +99,8 @@ export const Settings = Schema.StructWithRest(
     encoding: Encoding.pipe(optional),
     tls: Tls.pipe(optional),
   }),
+  // Provider packages may define arbitrary provider-level options.
+  // Schema.Any is an intentional escape hatch for provider compatibility; providers must validate their own options.
   [Schema.Record(Schema.String, Schema.Any)],
 ).annotate({ identifier: "Provider.Settings" })
 export type Settings = typeof Settings.Type
@@ -106,6 +108,7 @@ export type Settings = typeof Settings.Type
 export const Overlays = {
   settings: Settings.pipe(optional),
   headers: Schema.Record(Schema.String, Schema.String).pipe(optional),
+  // Schema.Any is an intentional escape hatch for provider compatibility; providers must validate their own options.
   body: Schema.Record(Schema.String, Schema.Any).pipe(optional),
 }
 

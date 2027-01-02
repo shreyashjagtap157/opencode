@@ -645,6 +645,10 @@ export namespace Compaction {
       // stays the accounting source for session totals and stats.
       cost: SessionMessage.CompactionCompleted.fields.cost,
       tokens: SessionMessage.CompactionCompleted.fields.tokens,
+      // Duration of the compaction in milliseconds.
+      duration: NonNegativeInt.pipe(optional),
+      // Tokens saved by compaction (original tokens - compacted tokens).
+      tokensSaved: NonNegativeInt.pipe(optional),
     },
   })
   export type Ended = typeof Ended.Type

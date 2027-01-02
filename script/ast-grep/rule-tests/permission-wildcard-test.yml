@@ -1,0 +1,13 @@
+id: permission-wildcard
+valid:
+  - 'permissions: [{ action: "shell", resource: "*", effect: "allow" }]'
+  - 'permissions: [{ action: "*", resource: "shell", effect: "allow" }]'
+  - 'permissions: [{ action: "shell", resource: "*", effect: "ask" }]'
+  - 'permissions: [{ action: "*", resource: "*", effect: "deny" }]'
+invalid:
+  - 'permissions: [{ action: "*", resource: "*", effect: "allow" }]'
+  - |
+    permissions: [
+      { action: "shell", resource: "*", effect: "allow" },
+      { action: "*", resource: "*", effect: "allow" }
+    ]

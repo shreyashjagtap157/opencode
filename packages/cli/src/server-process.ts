@@ -143,11 +143,16 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
             gitbash: process.env.OPENCODE_GIT_BASH_PATH,
           },
           fs: {
+            // Filewatcher is enabled by default on all platforms.
+            // On Windows, @parcel/watcher uses ReadDirectoryChangesW (native) which works well.
+            // Disable with OPENCODE_FILEWATCHER_DISABLE=1, OPENCODE_DISABLE_FILEWATCHER=1, or OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER=1
             filewatcher: !truthy(
               process.env.OPENCODE_FILEWATCHER_DISABLE ??
                 process.env.OPENCODE_DISABLE_FILEWATCHER ??
                 process.env.OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER,
             ),
+            // FFF (Fast File Finder) is disabled by default on Windows due to @parcel/watcher
+            // providing native file watching. Enable with OPENCODE_DISABLE_FFF=0
             fff:
               process.env.OPENCODE_DISABLE_FFF === undefined
                 ? process.platform !== "win32"

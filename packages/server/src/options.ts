@@ -62,6 +62,7 @@ const HttpListenerOptions = Schema.Struct({
   port: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(65_535))),
   password: Schema.optional(Schema.String),
   cors: Schema.optional(Schema.Array(Schema.String)),
+  legacyTokenTtlSeconds: Schema.optional(Schema.Int),
 })
 
 export const ServerOptions = Schema.Struct({
@@ -77,4 +78,4 @@ export type ServerOptions = typeof ServerOptions.Type
  * check and the simulation switch. There is no `hostname`, `port` or `password`: nothing binds, and the embedder
  * owns access control.
  */
-export type EmbeddedRoutesOptions = AppOptions & Pick<ServerOptions, "cors" | "simulation">
+export type EmbeddedRoutesOptions = AppOptions & Pick<ServerOptions, "cors" | "simulation" | "legacyTokenTtlSeconds">

@@ -60,16 +60,18 @@ export const resolveModel = Effect.fnUntraced(function* <E, CE>(
     return { model, note: ` ${ref} ${reason}; used ${model.providerID}/${model.id}.` }
   }
 
-  const ref = yield* Effect.try({
-    try: () => Model.Ref.parse(input),
-    catch: () =>
-      new ToolFailure({
-        message:
-          options.kind === "decision"
-            ? `Invalid model "${input}". Use "providerID/modelID".`
-            : `Invalid model "${input}". Use "providerID/modelID" or "providerID/modelID#variant".`,
-      }),
-  })
+  const ref = yield* Model.Ref.parse(input).pipe(
+    Effect.catch((_) =>
+      Effect.fail(
+        new ToolFailure({
+          message:
+            options.kind === "decision"
+              ? `Invalid model "${input}". Use "providerID/modelID".`
+              : `Invalid model "${input}". Use "providerID/modelID" or "providerID/modelID#variant".`,
+        }),
+      ),
+    ),
+  )
   const model = available.find((model) => model.providerID === ref.providerID && model.id === ref.id)
   if (model === undefined)
     return yield* new ToolFailure({

@@ -61,4 +61,10 @@ const Updated = ephemeral({
   type: "plugin.updated",
   schema: {},
 })
-export const Event = { Updated, Definitions: inventory(Updated) }
+
+const LoadFailed = ephemeral({
+  type: "plugin.load_failed",
+  schema: { pluginID: ID, error: Schema.String },
+})
+
+export const Event = { Updated, LoadFailed, Definitions: inventory(Updated, LoadFailed) }

@@ -8,6 +8,8 @@ import { Bus } from "./bus.js"
 import { App } from "./app.js"
 import { Config } from "./config.js"
 import { FlagResolve } from "./flag/resolve.js"
+import { ephemeral } from "@opencode/schema/event"
+import { Schema } from "effect"
 
 export type Key = ConfigFlag.Key
 
@@ -23,6 +25,12 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/Flag") {}
 
+// Telemetry event for flag changes
+const FlagTelemetry = ephemeral({
+  type: "flag.telemetry",
+  schema: { flag: Schema.String, enabled: Schema.Boolean },
+})
+
 export const Overrides = FlagResolve.Overrides
 
 export const resolve = FlagResolve.resolve
@@ -31,6 +39,7 @@ const make = Effect.fnUntraced(function* (updates: Stream.Stream<unknown>) {
   const app = yield* App.Service
   const config = yield* Config.Service
   const overrides = yield* Overrides
+  const bus = yield* Bus.Service
   const changes = yield* PubSub.unbounded<ReadonlySet<Key>>()
   yield* Effect.addFinalizer(() => PubSub.shutdown(changes))
   const resolveEntries = (entries: readonly Entry[]) => resolve({ entries, channel: app.channel, overrides })
@@ -40,6 +49,10 @@ const make = Effect.fnUntraced(function* (updates: Stream.Stream<unknown>) {
     const changed = new Set(
       Record.keys(ConfigFlag.registry).filter((key) => current[key].enabled !== next[key].enabled),
     )
+    // Emit telemetry for remote_gui_plugins flag
+    if (changed.has("remote_gui_plugins") && next.remote_gui_plugins.enabled) {
+      yield* bus.publish(FlagTelemetry, { flag: "remote_gui_plugins", enabled: true })
+    }
     current = next
     if (changed.size > 0) yield* PubSub.publish(changes, changed)
   })

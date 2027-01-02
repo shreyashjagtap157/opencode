@@ -410,7 +410,7 @@ const layer = Layer.effect(
           model === undefined
             ? undefined
             : yield* Model.resolveRef(models, model).pipe(
-                Effect.mapError((error) => new InvalidError({ reason: error.reason })),
+                Effect.mapError((error) => new InvalidError({ reason: String(error) })),
               )
         if (authorize) {
           const permission = yield* Permission.Service

@@ -1,4 +1,5 @@
 import { Model } from "@opencode/schema/model"
+import { Credential } from "@opencode/schema/credential"
 import { inheritedSettings } from "./model/inherit.js"
 import { Provider } from "./provider.js"
 import { ProviderPackages, type PackageKind } from "./provider-packages.js"
@@ -95,6 +96,8 @@ export interface Interface extends State.Transformable<Editor> {
   readonly available: (types?: readonly Model.Type[]) => Effect.Effect<readonly Info[]>
   readonly default: () => Effect.Effect<Info | undefined>
   readonly small: (providerID: Provider.ID) => Effect.Effect<Info | undefined>
+  /** Resolve the effective credential for a model: provider default → model override → session override. */
+  readonly resolveCredential: (model: Info, sessionCredentialID?: Credential.ID | null) => Effect.Effect<Credential.ID | undefined>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/Model") {}
@@ -109,13 +112,15 @@ export class ResolveRefError extends Schema.TaggedError<ResolveRefError>()("Mode
 
 /** A model a caller named as "providerID/modelID" or "providerID/modelID#variant", checked to be an available chat model. */
 export const resolveRef = Effect.fn("Model.resolveRef")(function* (models: Interface, input: string) {
-  const ref = yield* Effect.try({
-    try: () => Ref.parse(input),
-    catch: () =>
-      new ResolveRefError({
-        reason: `Invalid model "${input}". Use "providerID/modelID" or "providerID/modelID#variant".`,
-      }),
-  })
+  const ref = yield* Model.Ref.parse(input).pipe(
+    Effect.catch((_) =>
+      Effect.fail(
+        new ResolveRefError({
+          reason: `Invalid model "${input}". Use "providerID/modelID" or "providerID/modelID#variant".`,
+        }),
+      ),
+    ),
+  )
   const model = (yield* models.available()).find((model) => model.providerID === ref.providerID && model.id === ref.id)
   if (model === undefined) {
     const other = (yield* models.available(["image", "video", "decision"])).find(
@@ -419,6 +424,28 @@ const layer = Layer.effect(
           (family) => models.find((model) => model.family === family) ?? [],
         )[0]
       }),
+      resolveCredential: Effect.fn("Model.resolveCredential")(function* (model, sessionCredentialID) {
+        const credentials = yield* Credential.Service
+        // 1. Session override takes priority
+        if (sessionCredentialID) {
+          const cred = yield* credentials.get(sessionCredentialID)
+          if (cred) return sessionCredentialID
+        }
+        // 2. Model override: if model has availableCredentials, use the first one
+        if (model.availableCredentials && model.availableCredentials.length > 0) {
+          const cred = yield* credentials.get(model.availableCredentials[0])
+          if (cred) return model.availableCredentials[0]
+        }
+        // 3. Provider default: find the default credential for this provider
+        const providerCreds = yield* credentials.list(model.providerID)
+        if (providerCreds.length > 0) {
+          const activeCred = providerCreds.find((c) => c.active)
+          if (activeCred) return activeCred.id
+          // Fall back to the first credential for this provider
+          return providerCreds[0].id
+        }
+        return undefined
+      }),
     })
   }),
 )
@@ -426,7 +453,7 @@ const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [Provider.node, Bus.node, Location.node, Database.node],
+  deps: [Provider.node, Bus.node, Location.node, Database.node, Credential.node],
 })
 
 // Signed out, only free OpenCode models are enabled. Clients default to the first available model, so keep

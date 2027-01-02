@@ -1,0 +1,6 @@
+id: permission-wildcard
+language: TypeScript
+message: 'Wildcard permission rule (action: "*", resource: "*") allows everything - consider narrowing the scope'
+severity: warning
+rule:
+  pattern: '{ action: "*", resource: "*", effect: "allow" }'

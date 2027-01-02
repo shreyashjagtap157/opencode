@@ -91,7 +91,7 @@ export async function resolveSessionTarget(input: {
 
 export function parseSessionTargetModel(value?: string): ModelRef | undefined {
   if (!value) return
-  const model = Model.Ref.parse(value)
+  const model = Effect.runSync(Model.Ref.parse(value))
   return { providerID: model.providerID, id: model.id, variant: model.variant }
 }
 

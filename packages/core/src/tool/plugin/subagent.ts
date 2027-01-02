@@ -268,6 +268,6 @@ export const resolveModelRef = Effect.fn("SubagentTool.resolveModel")(function* 
   input: string,
 ) {
   return yield* Model.resolveRef(models, input).pipe(
-    Effect.mapError((error) => new ToolFailure({ message: error.reason })),
+    Effect.mapError((error) => new ToolFailure({ message: String(error) })),
   )
 })

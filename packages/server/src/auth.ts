@@ -11,6 +11,7 @@ export type DecodedCredentials = {
 export type Info = {
   readonly password: Option.Option<string>
   readonly username: string
+  readonly legacyTokenTtlSeconds?: number
 }
 
 export type Principal =
@@ -47,10 +48,13 @@ export function hashToken(token: string): string {
 // RFC 6265bis caps browser cookie Max-Age at 400 days.
 export const SESSION_COOKIE_SECONDS = 400 * 24 * 60 * 60
 export const FILE_TICKET_TTL_SECONDS = 60 * 60
+// Legacy session tokens (v1 pairing) default to 90 days; configurable via OPENCODE_LEGACY_TOKEN_TTL_DAYS
+export const LEGACY_TOKEN_TTL_SECONDS = 90 * 24 * 60 * 60
 
 export class Config extends Context.Service<Config, Info>()("@opencode/ServerAuthConfig") {
-  static configLayer(input: Pick<Info, "password">) {
-    return Layer.succeed(this, this.of({ ...input, username: "opencode" }))
+  static configLayer(input: Pick<Info, "password"> & Partial<Pick<Info, "legacyTokenTtlSeconds">>) {
+    const ttl = input.legacyTokenTtlSeconds ?? LEGACY_TOKEN_TTL_SECONDS
+    return Layer.succeed(this, this.of({ ...input, username: "opencode", legacyTokenTtlSeconds: ttl }))
   }
 
   static get layer() {
@@ -94,10 +98,13 @@ export function issueSession(config: Info, now = Date.now()) {
   return `${stamp}.${sign(password, stamp)}`
 }
 
-export function verifySession(token: string, config: Info) {
+export function verifySession(token: string, config: Info, now = Date.now()) {
   const password = passwordOf(config)
   if (password === undefined) return false
-  return verifySignature(token, (timestamp) => sign(password, timestamp)) !== undefined
+  const timestamp = verifySignature(token, (ts) => sign(password, ts))
+  if (timestamp === undefined) return false
+  // Token timestamp is the absolute expiry time in seconds; reject if expired
+  return timestamp * 1000 > now
 }
 
 // File tickets stand in for credentials on media URLs, which cannot carry a header. Each is signed with its own key

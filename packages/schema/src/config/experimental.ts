@@ -86,4 +86,7 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
   policies: ConfigPolicy.Info.pipe(Schema.Array, optional).annotate({
     description: "Deprecated: use top-level policies. Ordered policies controlling access to configured resources",
   }),
+  max_cached_bindings: NonNegativeInt.pipe(optional).annotate({
+    description: "Maximum number of cached bindings per session in the Code Mode REPL. When exceeded, cold bindings are evicted LRU. Defaults to 1000.",
+  }),
 }) {}

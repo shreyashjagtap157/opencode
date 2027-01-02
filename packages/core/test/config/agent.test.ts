@@ -113,7 +113,7 @@ permissions:
     effect: deny`
               : item.frontmatter,
           )
-          expect(agent.model).toEqual(item.model === undefined ? undefined : Model.Ref.parse(item.model))
+          expect(agent.model).toEqual(item.model === undefined ? undefined : yield* Model.Ref.parse(item.model))
           expect(agent.request).toEqual({
             settings: {},
             headers: native ? { "x-agent": "native" } : {},
@@ -145,7 +145,7 @@ model: { providerID: example, model: chat, variant: high }
 permissions: [{ action: edit, resource: "*", effect: deny }]`,
       )
       expect(agent.description).toBe("Review changes. Keywords: review, audit")
-      expect(agent.model).toEqual(Model.Ref.parse("example/chat#high"))
+      expect(agent.model).toEqual(yield* Model.Ref.parse("example/chat#high"))
       expect(agent.permissions).toContainEqual({ action: "edit", resource: "*", effect: "deny" })
       expect(Permission.evaluate("edit", "example.txt", agent.permissions).effect).toBe("deny")
     }),
@@ -157,7 +157,7 @@ permissions: [{ action: edit, resource: "*", effect: deny }]`,
         const agent = yield* loadMarkdownAgent(
           `model: example/chat\ntemperature: 0.5${variant ? `\nvariant: ${variant}` : ""}`,
         )
-        expect(agent.model).toEqual(Model.Ref.parse(variant ? "example/chat#high" : "example/chat"))
+        expect(agent.model).toEqual(yield* Model.Ref.parse(variant ? "example/chat#high" : "example/chat"))
         expect(agent.request).toEqual({ settings: {}, headers: {}, body: { temperature: 0.5 } })
       }),
     )

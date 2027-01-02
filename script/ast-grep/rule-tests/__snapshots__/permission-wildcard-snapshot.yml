@@ -1,0 +1,18 @@
+id: permission-wildcard
+snapshots:
+  ? |-
+    permissions: [
+      { action: "shell", resource: "*", effect: "allow" },
+      { action: "*", resource: "*", effect: "allow" }
+    ]
+  : labels:
+    - source: '{ action: "*", resource: "*", effect: "allow" }'
+      style: primary
+      start: 72
+      end: 119
+  'permissions: [{ action: "*", resource: "*", effect: "allow" }]':
+    labels:
+    - source: '{ action: "*", resource: "*", effect: "allow" }'
+      style: primary
+      start: 14
+      end: 61

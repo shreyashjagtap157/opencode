@@ -247,6 +247,24 @@ const make = Effect.gen(function* () {
     const git = yield* exec(["git", "--exec-path"]).pipe(Effect.orElseSucceed(() => undefined))
     const bash = git?.code === 0 ? path.resolve(git.stdout.trim(), "..", "..", "..", "bin", "bash.exe") : undefined
     if (bash && (yield* fs.exists(bash).pipe(Effect.orElseSucceed(() => false)))) return bash
+    // Fallback: check winget for Git for Windows installation
+    const wingetGit = yield* exec(["winget", "list", "Git.Git", "--source", "winget"]).pipe(
+      Effect.map((result) => result.stdout),
+      Effect.orElseSucceed(() => ""),
+      Effect.flatMap((output) => {
+        const lines = output.split("\n")
+        for (const line of lines) {
+          if (line.includes("Git.Git") && line.includes("winget")) {
+            // Git installed via winget, default location
+            const wingetBash = "C:\\Program Files\\Git\\bin\\bash.exe"
+            return Effect.succeed(wingetBash)
+          }
+        }
+        return Effect.succeed(undefined)
+      }),
+      Effect.orElseSucceed(() => undefined),
+    )
+    if (wingetGit && (yield* fs.exists(wingetGit).pipe(Effect.orElseSucceed(() => false)))) return wingetGit
     return yield* Effect.fail(
       new UpgradeError({
         title: "Git Bash is required to update OpenCode",

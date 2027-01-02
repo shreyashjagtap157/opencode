@@ -1,12 +1,13 @@
 export * as Model from "./model.js"
 
-import { Schema, Struct } from "effect"
+import { Effect, Schema, Struct } from "effect"
 import { optional, statics } from "./schema.js"
 import { Provider } from "./provider.js"
 import { Compatibility, MaxTokensField, MediaInput, ReasoningField } from "./model-compatibility.js"
 import { Money } from "./money.js"
 import { FreeformFormat } from "./tool.js"
 import { ephemeral, inventory } from "./event.js"
+import { Credential } from "./credential.js"
 
 export const ID = Schema.String.pipe(Schema.brand("Model.ID"))
 export type ID = typeof ID.Type
@@ -17,6 +18,10 @@ export const Event = { Updated, Definitions: inventory(Updated) }
 export const VariantID = Schema.String.pipe(Schema.brand("Model.VariantID"))
 export type VariantID = typeof VariantID.Type
 
+export class ParseError extends Schema.TaggedError<ParseError>()("Model.ParseError", {
+  message: Schema.String,
+}) {}
+
 export const Ref = Schema.Struct({
   id: ID,
   providerID: Provider.ID,
@@ -25,21 +30,22 @@ export const Ref = Schema.Struct({
   .annotate({ identifier: "Model.Ref" })
   .pipe(
     statics((schema) => ({
-      parse: (input: string) => {
-        const providerEnd = input.indexOf("/")
-        if (providerEnd <= 0) throw new Error(`Invalid model reference: ${input}`)
-        const providerID = input.slice(0, providerEnd)
-        const variantStart = input.indexOf("#", providerEnd + 1)
-        const id = input.slice(providerEnd + 1, variantStart === -1 ? undefined : variantStart)
-        const variant = variantStart === -1 ? undefined : input.slice(variantStart + 1)
-        if (!id || providerID.includes("#") || (variant !== undefined && (!variant || variant.includes("#"))))
-          throw new Error(`Invalid model reference: ${input}`)
-        return schema.make({
-          providerID: Provider.ID.make(providerID),
-          id: ID.make(id),
-          ...(variant ? { variant: VariantID.make(variant) } : {}),
-        })
-      },
+      parse: (input: string): Effect.Effect<Ref, ParseError> =>
+        Effect.gen(function* () {
+          const providerEnd = input.indexOf("/")
+          if (providerEnd <= 0) return yield* Effect.fail(new ParseError({ message: `Invalid model reference: ${input}` }))
+          const providerID = input.slice(0, providerEnd)
+          const variantStart = input.indexOf("#", providerEnd + 1)
+          const id = input.slice(providerEnd + 1, variantStart === -1 ? undefined : variantStart)
+          const variant = variantStart === -1 ? undefined : input.slice(variantStart + 1)
+          if (!id || providerID.includes("#") || (variant !== undefined && (!variant || variant.includes("#"))))
+            return yield* Effect.fail(new ParseError({ message: `Invalid model reference: ${input}` }))
+          return schema.make({
+            providerID: Provider.ID.make(providerID),
+            id: ID.make(id),
+            ...(variant ? { variant: VariantID.make(variant) } : {}),
+          })
+        }),
     })),
   )
 export interface Ref extends Schema.Schema.Type<typeof Ref> {}
@@ -71,6 +77,7 @@ export const Type: Schema.Codec<Type> = Schema.Union([
 export const Settings = Schema.StructWithRest(
   Schema.Struct(Struct.pick(Provider.Settings.schema.fields, ["compaction", "cache", "encoding"])),
   // Provider packages may define arbitrary model-level options beyond OpenCode's shared compaction policy.
+  // Schema.Any is an intentional escape hatch for provider compatibility; providers must validate their own options.
   [Schema.Record(Schema.String, Schema.Any)],
 ).annotate({ identifier: "Model.Settings" })
 export type Settings = typeof Settings.Type
@@ -84,6 +91,7 @@ const VariantSettings = Schema.StructWithRest(
 export const Overlays = {
   settings: Settings.pipe(optional),
   headers: Schema.Record(Schema.String, Schema.String).pipe(optional),
+  // Schema.Any is an intentional escape hatch for provider compatibility; providers must validate their own options.
   body: Schema.Record(Schema.String, Schema.Any).pipe(optional),
 }
 
@@ -187,6 +195,8 @@ export const Info = Schema.Struct({
     /** The provider's default effort, when it names one of this model's variants. */
     defaultVariant: VariantID.pipe(optional),
   }).pipe(optional),
+  /** Credentials available for this model. When set, the model can only use these credentials. */
+  availableCredentials: Schema.Array(Credential.ID).pipe(optional),
   time: Schema.Struct({
     released: Schema.Finite,
   }),

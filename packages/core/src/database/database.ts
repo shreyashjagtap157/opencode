@@ -45,6 +45,10 @@ const databaseLayer = (lock: Effect.Effect<Semaphore.Semaphore>, legacyCredentia
         yield* db.run("PRAGMA cache_size = -64000")
         yield* db.run("PRAGMA temp_store = MEMORY")
         yield* db.run("PRAGMA foreign_keys = ON")
+        // Additional PRAGMAs for bun:sqlite (set at connection time, additive)
+        yield* db.run("PRAGMA mmap_size = 268435456") // 256MB
+        // Note: page_size and auto_vacuum must be set at DB creation before any tables exist
+        // They are set in sqliteLayer for bun:sqlite, but require raw connection access
       }
       const semaphore = yield* lock
       yield* semaphore.withPermit(DatabaseMigration.apply(db, { legacyCredentials }))

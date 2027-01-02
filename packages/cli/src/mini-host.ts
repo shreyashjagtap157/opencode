@@ -1,10 +1,45 @@
 import type { MiniFrontendInput } from "@opencode/tui/mini"
 import { createModelPreferenceRepository } from "@opencode/tui/model-preference"
 import fs from "node:fs"
-import { readFile } from "node:fs/promises"
+import { readFile, readdir, stat, unlink } from "node:fs/promises"
 import path from "node:path"
 import { ReadStream } from "node:tty"
 import { OPENCODE_VERSION } from "./version"
+
+// Log rotation: keep max 10 files, 10MB each
+const MAX_LOG_FILES = 10
+const MAX_LOG_SIZE = 10 * 1024 * 1024 // 10MB
+
+async function rotateLogs(logPath: string) {
+  const directPath = path.join(logPath, "direct")
+  try {
+    const files = await readdir(directPath)
+    const logFiles = files
+      .filter((f) => f.endsWith(".jsonl") && f !== "latest.json")
+      .map(async (f) => {
+        const filePath = path.join(directPath, f)
+        const stats = await stat(filePath)
+        return { path: filePath, name: f, size: stats.size, mtime: stats.mtimeMs }
+      })
+    const resolved = await Promise.all(logFiles)
+    resolved.sort((a, b) => a.mtime - b.mtime)
+
+    // Remove oldest files if we exceed max count
+    while (resolved.length > MAX_LOG_FILES) {
+      const oldest = resolved.shift()
+      if (oldest) await unlink(oldest.path).catch(() => {})
+    }
+
+    // Remove files exceeding max size
+    for (const file of resolved) {
+      if (file.size > MAX_LOG_SIZE) {
+        await unlink(file.path).catch(() => {})
+      }
+    }
+  } catch (error) {
+    // Ignore errors (directory might not exist)
+  }
+}
 
 export const INTERACTIVE_INPUT_ERROR = "opencode mini requires a controlling terminal for input"
 
@@ -48,6 +83,8 @@ function createTrace(
   diagnostics: { pid: number; cwd: string; argv: string[] },
 ): MiniHost["diagnostics"]["trace"] {
   if (!process.env.OPENCODE_DIRECT_TRACE) return
+  // Rotate logs on startup
+  rotateLogs(logPath).catch(() => {})
   const stamp = new Date()
     .toISOString()
     .replace(/[-:]/g, "")

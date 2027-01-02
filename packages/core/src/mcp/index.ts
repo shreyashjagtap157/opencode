@@ -14,6 +14,7 @@ import {
   Context,
   Duration,
   Effect,
+  Either,
   Exit,
   Fiber,
   FiberMap,
@@ -130,6 +131,8 @@ type ServerEntry = {
   // Set once the server connects: a remote server's 404 or 410 after that is a restart that forgot the session, not a
   // server that's gone.
   connected?: true
+  // Fiber for periodic ping to detect stale connections
+  pingFiber?: Fiber.RuntimeFiber<void, never>
 }
 
 // Where a server's credentials live: its identity's for a server that uses one, otherwise its own integration's.
@@ -821,6 +824,11 @@ export const layer = (options?: Options) =>
         snapshot?: McpConnection.Snapshot,
       ) {
         const toolsChanged = advance(entry, fail(failure, snapshotOf(entry, snapshot), { failures: 0, retryAt: 0 }))
+        // Stop the ping fiber if running
+        if (entry.pingFiber) {
+          yield* Fiber.interrupt(entry.pingFiber)
+          entry.pingFiber = undefined
+        }
         yield* entry.connection.stop
         yield* Effect.logWarning("mcp connection dropped", { server: name, error: failure.error })
         if (toolsChanged) yield* retainedChanged(name)
@@ -950,6 +958,38 @@ export const layer = (options?: Options) =>
                 retained: kept && !entry.connection.skills ? { tools: [], skills: kept.skills } : undefined,
               })
               yield* save(entry)
+              yield* Effect.logInfo("mcp connected", { server: name, tools: entry.connection.tools?.length })
+
+              // Start periodic ping to detect stale connections
+              const pingFiber = yield* Effect.fork(
+                Effect.gen(function* () {
+                  while (true) {
+                    yield* Effect.sleep("30 seconds")
+                    const currentEntry = entries.get(name)
+                    if (!currentEntry || !currentEntry.connected || !currentEntry.connection.client) return
+                    const result = yield* Effect.either(currentEntry.connection.ping())
+                    if (Either.isLeft(result)) {
+                      yield* Effect.logWarning("mcp ping failed, triggering reconnect", {
+                        server: name,
+                        error: result.left.message,
+                      })
+                      // Trigger reconnect by advancing to failed state
+                      yield* advance(currentEntry, {
+                        _tag: "Failed",
+                        error: result.left.message,
+                        retained: McpLifecycle.retained(currentEntry.phase),
+                        retry: McpResilience.nextRetry(McpLifecycle.retry(currentEntry.phase) ?? undefined, yield* Clock.currentTimeMillis),
+                      })
+                      yield* bus.publish(McpEvent.StatusChanged, { server: name })
+                      return
+                    }
+                  }
+                }).pipe(Effect.catchAllCause((cause) =>
+                  Effect.logError("mcp ping fiber failed", { server: name, cause }),
+                )),
+              )
+              entry.pingFiber = pingFiber
+
               yield* Effect.logInfo("mcp connected", { server: name, tools: entry.connection.tools?.length })
               // Announce every list a consumer may read, since each reads them only on these events. A
               // connection another Location already holds has loaded its prompts, and no later change

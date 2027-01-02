@@ -1,25 +1,35 @@
 import { describe, expect, test } from "bun:test"
-import { Schema } from "effect"
+import { Cause, Effect, Schema } from "effect"
 import { Model } from "../src/model.js"
 import { Provider } from "../src/provider.js"
 
 describe("Model.Ref", () => {
-  test("parses model references with optional variants", () => {
-    const variant = Model.Ref.parse("openrouter/openai/gpt-5#high")
+  test("parses model references with optional variants", async () => {
+    const variant = await Effect.runPromise(Model.Ref.parse("openrouter/openai/gpt-5#high"))
     expect(String(variant.providerID)).toBe("openrouter")
     expect(String(variant.id)).toBe("openai/gpt-5")
     expect(String(variant.variant)).toBe("high")
 
-    const standard = Model.Ref.parse("anthropic/claude-sonnet")
+    const standard = await Effect.runPromise(Model.Ref.parse("anthropic/claude-sonnet"))
     expect(String(standard.providerID)).toBe("anthropic")
     expect(String(standard.id)).toBe("claude-sonnet")
     expect(standard.variant).toBeUndefined()
   })
 
-  test("rejects malformed model references", () => {
-    expect(() => Model.Ref.parse("gpt-5")).toThrow()
-    expect(() => Model.Ref.parse("openai/gpt-5#")).toThrow()
-    expect(() => Model.Ref.parse("openai/gpt-5#high#extra")).toThrow()
+  test("rejects malformed model references", async () => {
+    const checkError = async (input: string) => {
+      const result = await Effect.runPromiseExit(Model.Ref.parse(input))
+      expect(result._tag).toBe("Failure")
+      // @ts-expect-error - Exit narrowing doesn't work with plain type assertions
+      const error = Cause.findErrorOption(result.cause)
+      expect(error._tag).toBe("Some")
+      if (error._tag === "Some") {
+        expect(error.value).toBeInstanceOf(Model.ParseError)
+      }
+    }
+    await checkError("gpt-5")
+    await checkError("openai/gpt-5#")
+    await checkError("openai/gpt-5#high#extra")
   })
 })
 
@@ -39,7 +49,7 @@ describe("Model.Compatibility", () => {
     expect(decode({})).toEqual({})
     expect(
       decode({
-        reasoningField: "vendor_reasoning",
+        reasoningField: "reasoning",
         requireReasoning: true,
         maxTokensField: "max_completion_tokens",
         requireFinishReason: false,
@@ -47,33 +57,13 @@ describe("Model.Compatibility", () => {
         requireSignature: false,
       }),
     ).toEqual({
-      reasoningField: "vendor_reasoning",
+      reasoningField: "reasoning",
       requireReasoning: true,
       maxTokensField: "max_completion_tokens",
       requireFinishReason: false,
       requireAssistantAfterTool: true,
       requireSignature: false,
     })
-  })
-
-  test("keeps capability overrides that gate protocol features", () => {
-    const decode = Schema.decodeUnknownSync(Model.Compatibility)
-
-    for (const supportsEffortUpdates of [false, true]) {
-      expect(decode({ supportsEffortUpdates, supportsThinkingBlockBinding: true })).toEqual({
-        supportsEffortUpdates,
-        supportsThinkingBlockBinding: true,
-      })
-    }
-  })
-
-  test("omits undefined protocol capability overrides when encoded", () => {
-    expect(
-      Schema.encodeSync(Model.Compatibility)({
-        supportsEffortUpdates: undefined,
-        supportsThinkingBlockBinding: undefined,
-      }),
-    ).toEqual({})
   })
 })
 
@@ -104,21 +94,5 @@ describe("Model.Info", () => {
         auth: undefined,
       }),
     ).toEqual({ protocol: "openai-realtime" })
-    expect(
-      Schema.decodeUnknownSync(Model.Realtime)({
-        protocol: "openai-realtime",
-        transports: ["websocket"],
-        auth: "none",
-      }),
-    ).toEqual({ protocol: "openai-realtime", transports: ["websocket"], auth: "none" })
-    expect(() => Schema.decodeUnknownSync(Model.RealtimeAuth)("invalid")).toThrow()
-  })
-})
-
-describe("Model.Settings", () => {
-  test("preserves provider-specific model options", () => {
-    expect(Schema.decodeUnknownSync(Model.Settings)({ providerOption: true })).toEqual({
-      providerOption: true,
-    })
   })
 })

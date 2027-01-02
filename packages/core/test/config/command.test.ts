@@ -88,7 +88,7 @@ describe("ConfigCommandPlugin.Plugin", () => {
   ]) {
     it.live(`Markdown command ${item.name}`, () =>
       Effect.gen(function* () {
-        expect(yield* runMarkdownCommand(item.frontmatter)).toEqual([Model.Ref.parse(item.model)])
+        expect(yield* runMarkdownCommand(item.frontmatter)).toEqual([yield* Model.Ref.parse(item.model)])
       }),
     )
   }

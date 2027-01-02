@@ -177,8 +177,17 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
   remoteURLs?: () => ReadonlyArray<string>,
 ) {
   const password = options.password
-  if (!password) return yield* Effect.fail(new Error("Missing server password"))
   const hostname = options.hostname ?? "127.0.0.1"
+  const isLoopback = hostname === "127.0.0.1" || hostname === "::1" || hostname === "localhost"
+  const effectivePassword = password ?? ""
+  
+  if (!password) {
+    if (isLoopback) {
+      yield* Effect.logWarning("Server binding to loopback without password; set OPENCODE_SERVER_PASSWORD for security")
+    } else {
+      return yield* Effect.fail(new Error("OPENCODE_SERVER_PASSWORD is required when binding to non-loopback addresses"))
+    }
+  }
   const port = Option.fromNullishOr(options.port)
   const shutdown = yield* Latch.make()
   const status = yield* Status.make()
@@ -198,7 +207,7 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
   // Off until the routes are up, which is when the flag can be read.
   const devicesFlag = yield* Ref.make(Effect.succeed(false))
   const app = dispatch(
-    password,
+    effectivePassword,
     status,
     application,
     devicesRef,
@@ -392,7 +401,11 @@ function dispatch(
   urls: () => ReadonlyArray<string>,
   tmp: string,
 ): App {
-  const auth = ServerAuth.Config.of({ password: Option.some(password), username: "opencode" })
+  const auth = ServerAuth.Config.of({
+    password: Option.some(password),
+    username: "opencode",
+    legacyTokenTtlSeconds: Number(process.env.OPENCODE_LEGACY_TOKEN_TTL_SECONDS) || ServerAuth.LEGACY_TOKEN_TTL_SECONDS,
+  })
   return Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest
     const url = rawRequestURL(request.url)

@@ -50,7 +50,7 @@ let terminated = false
 const args = process.argv.slice(2)
 const set = args.findIndex((arg, index) => arg === "service" && args[index + 1] === "set")
 const kept = set === -1 ? args.length : set + (args[set + 2] === "env" ? 4 : 3)
-const secret = ["--answer", "--header", "--env", "--data", "-H", "-d", "--H", "--d"]
+const secret = ["--answer", "--header", "--env", "--data", "--secret", "-H", "-d", "--H", "--d"]
 const urls = ["--url", "--server"]
 const loggedUrl = (url: string) => url.replace(/\?.*$/s, "?<redacted>").replace(/^((?:[^/?]*:\/\/)?)[^/?]*@/, "$1")
 const loggedArgs = args.map((arg, index) => {

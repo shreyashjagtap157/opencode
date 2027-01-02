@@ -409,6 +409,14 @@ export function make(input: Input): Connection & {
     for (const kind of KINDS) yield* input.events.changed(kind)
   })
 
+  const ping = () =>
+    Effect.gen(function* () {
+      const client = current()?.client
+      if (!client) return yield* Effect.fail(new Error("MCP connection not established"))
+      // The SDK client has a ping method
+      yield* client.ping()
+    })
+
   return {
     get client() {
       return current()?.client
@@ -428,5 +436,6 @@ export function make(input: Input): Connection & {
     refresh,
     recovering,
     catalog: (client) => recovering(client, readCatalog),
+    ping,
   }
 }

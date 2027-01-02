@@ -295,6 +295,29 @@ check_version() {
     fi
 }
 
+uninstall_old_versions() {
+    if [ -n "$binary_path" ]; then
+        return
+    fi
+    
+    if command -v "$APP" >/dev/null 2>&1; then
+        local opencode_path=$(which "$APP")
+        local install_dir=$(dirname "$opencode_path")
+        
+        # Remove old binaries from the install directory
+        if [ -d "$install_dir" ]; then
+            print_message info "\n${MUTED}Cleaning up old versions in ${NC}$install_dir"
+            find "$install_dir" -maxdepth 1 -name "opencode*" -type f ! -name "$(basename "$opencode_path")" -delete 2>/dev/null || true
+        fi
+        
+        # Clean up old npm packages in global cache
+        if command -v npm >/dev/null 2>&1; then
+            print_message info "${MUTED}Cleaning npm cache for opencode packages...${NC}"
+            npm cache clean --force >/dev/null 2>&1 || true
+        fi
+    fi
+}
+
 print_progress() {
     local bytes="$1"
     local length="$2"
@@ -450,6 +473,7 @@ if [ -n "$binary_path" ]; then
     install_from_binary
 else
     check_version
+    uninstall_old_versions
     download_and_install
 fi
 install_legacy_shim

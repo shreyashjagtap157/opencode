@@ -1151,7 +1151,7 @@ describe("ChatGPTPlugin", () => {
       const catalog = yield* Provider.Service
       const credentials = yield* Credential.Service
       const resolver = yield* ModelResolver.Service
-      const astra = Model.Ref.parse("openai/gpt-6.3-astra")
+      const astra = yield* Model.Ref.parse("openai/gpt-6.3-astra")
       const inputs = resolver.resolve(astra).pipe(Effect.map((model) => model?.capabilities.input))
       const kv = yield* KV.Service
       yield* catalog.transform((editor) => {

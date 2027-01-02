@@ -1,3 +1,5 @@
+# bun-pty@0.4.11 patch: Fix handle leak on child exit (releases pty pair in finally block)
+# ARM64 Windows: Patch applies cleanly but requires native build verification on ARM64 runner
 diff --git a/src/terminal.ts b/src/terminal.ts
 index 71ae27d183812cf0feb5d55b84adb7d702c90d13..cbd6bfd43666295f5105a94de66cdfcef342e1b1 100644
 --- a/src/terminal.ts
