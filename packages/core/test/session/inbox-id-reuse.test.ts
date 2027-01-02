@@ -33,7 +33,6 @@ import { Location } from "@opencode/schema/location"
 import { FileSystem } from "@opencode/core/filesystem"
 import { Project } from "@opencode/core/project"
 import { ProjectTable } from "@opencode/core/project/sql"
-import { SessionTable } from "@opencode/core/session/sql"
 import { Slug } from "@opencode/core/util/slug"
 
 const brokenDirectory = "/broken"

@@ -350,16 +350,17 @@ export const layer = Layer.effect(
         Effect.matchEffect({
           // A window replays only on the model it is stamped with. One a hook supplied for a summary was not written by
           // the compaction agent's model, so it belongs to the session's model.
-          onSuccess: (result) => {
-            // Calculate duration and tokens saved
-            const endTime = yield* Clock.currentTimeMillis
-            const duration = endTime - startTime
-            // Estimate tokens after compaction by checking the new context
-            const newContext = result.native === undefined ? selected : trigger
-            const newEstimate = sumEstimate(estimatePrompt(newContext.context))
-            const tokensSaved = Math.max(0, originalEstimate - newEstimate)
-            return publish(result.native === undefined ? selected : trigger, result, duration, tokensSaved)
-          },
+          onSuccess: (result) =>
+            Effect.gen(function* () {
+              // Calculate duration and tokens saved
+              const endTime = yield* Clock.currentTimeMillis
+              const duration = endTime - startTime
+              // Estimate tokens after compaction by checking the new context
+              const newContext = result.native === undefined ? selected : trigger
+              const newEstimate = sumEstimate(estimatePrompt(newContext.context))
+              const tokensSaved = Math.max(0, originalEstimate - newEstimate)
+              return publish(result.native === undefined ? selected : trigger, result, duration, tokensSaved)
+            }),
           onFailure: (failure) => publish(selected, failure),
         }),
       )
